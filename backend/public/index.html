@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Video Compressor — shrink MP4 to a target size</title>
+<meta name="description" content="Compress MP4/MOV videos to a specific file size. Built for uploading to platforms with size limits like Outschool (50MB)." />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🎬%3C/text%3E%3C/svg%3E" />
+<link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-logo">🎬</span>
+    <span class="brand-name">Video&nbsp;Compressor</span>
+  </div>
+  <nav class="topnav">
+    <a href="#how">How it works</a>
+    <a href="#presets">Presets</a>
+    <a href="#privacy">Privacy</a>
+  </nav>
+</header>
+
+<main>
+  <section class="hero">
+    <h1>Compress video to a <span class="grad">specific size</span></h1>
+    <p class="sub">
+      Pick a target file size and we'll shrink any video to fit. Perfect for upload
+      limits — Outschool (50MB), Discord (25MB), email attachments, and more.
+    </p>
+  </section>
+
+  <section class="card" id="dropCard">
+    <div id="dropzone" class="dropzone">
+      <input type="file" id="fileInput" accept="video/*,.mp4,.mov,.m4v,.mkv,.webm,.avi,.wmv,.flv,.mpg,.mpeg,.3gp,.ts,.mts,.m2ts,.ogv" hidden />
+      <div class="dz-inner">
+        <svg class="dz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5V18a3 3 0 003 3h12a3 3 0 003-3v-1.5M16.5 12L12 7.5m0 0L7.5 12M12 7.5v9" />
+        </svg>
+        <div class="dz-headline">Drop a video here, or <button type="button" id="browseBtn" class="link">browse</button></div>
+        <div class="dz-hint">MP4, MOV, MKV, WebM, AVI… up to 2 GB</div>
+      </div>
+    </div>
+
+    <div class="settings">
+      <div class="setting">
+        <label for="targetSize">Target size</label>
+        <div class="size-input">
+          <input id="targetSize" type="number" min="1" max="2000" value="50" step="1" />
+          <span class="unit">MB</span>
+        </div>
+        <div class="preset-row" id="presetRow">
+          <button type="button" class="chip" data-size="10">10 MB</button>
+          <button type="button" class="chip" data-size="25">25 MB · Discord</button>
+          <button type="button" class="chip active" data-size="50">50 MB · Outschool</button>
+          <button type="button" class="chip" data-size="100">100 MB</button>
+          <button type="button" class="chip" data-size="250">250 MB</button>
+        </div>
+      </div>
+      <div class="setting">
+        <label>Codec</label>
+        <div class="codec-row" id="codecRow">
+          <button type="button" class="codec-btn active" data-codec="h264">
+            <span class="codec-name">H.264</span>
+            <span class="codec-tag">Recommended</span>
+            <span class="codec-desc">Universal compatibility. Default for Outschool, email, Discord.</span>
+          </button>
+          <button type="button" class="codec-btn" data-codec="h265">
+            <span class="codec-name">H.265 / HEVC</span>
+            <span class="codec-tag alt">Better quality</span>
+            <span class="codec-desc">~30% better quality at the same size. Slower; not every player supports it.</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="why">
+        <strong>How it works.</strong> The encoder calculates the bitrate needed to hit your target, then
+        does a two-pass encode for accuracy. Resolution and framerate scale down automatically when
+        the target is small.
+      </div>
+    </div>
+  </section>
+
+  <section class="jobs" id="jobs"></section>
+
+  <section class="explainer" id="how">
+    <h2>How it works</h2>
+    <ol class="steps">
+      <li>
+        <span class="step-num">1</span>
+        <div><strong>Drop your video.</strong> Anything ffmpeg can read works — MP4, MOV, MKV, WebM, AVI, and more.</div>
+      </li>
+      <li>
+        <span class="step-num">2</span>
+        <div><strong>Pick a target size.</strong> The encoder computes the bitrate that hits that size, with a safety margin so the file lands at or just under your target.</div>
+      </li>
+      <li>
+        <span class="step-num">3</span>
+        <div><strong>Two-pass encode.</strong> Two-pass H.264 distributes bits where the video needs them, so quality stays as high as possible at the chosen size.</div>
+      </li>
+      <li>
+        <span class="step-num">4</span>
+        <div><strong>Download.</strong> Output is a streaming-ready MP4 (moov atom up front). Files auto-delete after one hour.</div>
+      </li>
+    </ol>
+  </section>
+
+  <section class="explainer" id="presets">
+    <h2>Why these presets?</h2>
+    <ul class="presets">
+      <li><strong>10 MB</strong> — small enough for most chat apps and Slack free tier.</li>
+      <li><strong>25 MB</strong> — Discord free upload cap.</li>
+      <li><strong>50 MB</strong> — Outschool video upload cap. Also fits most email providers.</li>
+      <li><strong>100 MB</strong> — large enough for higher quality short clips.</li>
+      <li><strong>250 MB</strong> — when you want minimal quality loss on a multi-minute clip.</li>
+    </ul>
+  </section>
+
+  <section class="explainer" id="privacy">
+    <h2>Privacy</h2>
+    <p>
+      Files are processed on this server and deleted automatically one hour after upload.
+      We don't keep, share, or look at your videos. There is no analytics tracker on this page.
+    </p>
+  </section>
+</main>
+
+<footer class="footer">
+  <span>Self-hosted with ffmpeg.</span>
+  <span>Files auto-delete after 1 hour.</span>
+</footer>
+
+<script src="/app.js"></script>
+</body>
+</html>

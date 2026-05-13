@@ -1,0 +1,15 @@
+{
+  "name": "converter-app",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.0",
+    "express-rate-limit": "^7.4.0",
+    "multer": "^2.0.0",
+    "nanoid": "^5.0.7"
+  }
+}

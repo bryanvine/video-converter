@@ -1,0 +1,38 @@
+services:
+  app:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: converter-app
+    ports:
+      - "21000:21000"
+    environment:
+      - SERVER_PORT=21000
+      - MAX_UPLOAD_BYTES=${MAX_UPLOAD_BYTES:-2147483648}
+      - MAX_CONCURRENT_JOBS=${MAX_CONCURRENT_JOBS:-2}
+      - RATE_UPLOADS_PER_HOUR=${RATE_UPLOADS_PER_HOUR:-10}
+      - RATE_UPLOADS_PER_DAY=${RATE_UPLOADS_PER_DAY:-30}
+      - RATE_API_PER_MIN=${RATE_API_PER_MIN:-240}
+      - TOTAL_DISK_CAP_BYTES=${TOTAL_DISK_CAP_BYTES:-21474836480}
+      - JOB_TTL_MS=${JOB_TTL_MS:-3600000}
+    volumes:
+      - converter-data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:21000/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: converter-tunnel
+    command: tunnel run
+    environment:
+      - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      - app
+    restart: unless-stopped
+
+volumes:
+  converter-data:
