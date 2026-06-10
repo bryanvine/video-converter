@@ -9,6 +9,7 @@ services:
     environment:
       - SERVER_PORT=21000
       - MAX_UPLOAD_BYTES=${MAX_UPLOAD_BYTES:-2147483648}
+      - UPLOAD_CHUNK_BYTES=${UPLOAD_CHUNK_BYTES:-16777216}
       - MAX_CONCURRENT_JOBS=${MAX_CONCURRENT_JOBS:-2}
       - RATE_UPLOADS_PER_HOUR=${RATE_UPLOADS_PER_HOUR:-10}
       - RATE_UPLOADS_PER_DAY=${RATE_UPLOADS_PER_DAY:-30}
@@ -25,7 +26,7 @@ services:
       retries: 3
 
   cloudflared:
-    image: cloudflare/cloudflared:latest
+    image: cloudflare/cloudflared:latest@sha256:6b599ca3e974349ead3286d178da61d291961182ec3fe9c505e1dd02c8ac31b0
     container_name: converter-tunnel
     command: tunnel run
     environment:

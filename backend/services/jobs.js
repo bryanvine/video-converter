@@ -62,6 +62,7 @@ export async function runJob(id, runner) {
     job.state = 'failed';
     job.error = err.message || String(err);
     job.message = 'Failed';
+    console.error(`[job ${id}] failed: ${job.error}`);
   } finally {
     active--;
     const next = queue.shift();
@@ -99,12 +100,28 @@ export async function cleanupJob(id) {
   jobs.delete(id);
 }
 
+const UPLOAD_DIR = process.env.UPLOAD_DIR || path.resolve('data/uploads');
+const OUTPUT_DIR = process.env.OUTPUT_DIR || path.resolve('data/output');
+
 export function startReaper() {
   setInterval(async () => {
     const now = Date.now();
     for (const j of jobs.values()) {
       if (now - j.createdAt > JOB_TTL_MS) {
         await cleanupJob(j.id);
+      }
+    }
+    // Also sweep files past TTL with no live job — a restart wipes the job
+    // map, which would otherwise orphan its files forever.
+    for (const dir of [UPLOAD_DIR, OUTPUT_DIR]) {
+      let entries = [];
+      try { entries = await fs.readdir(dir); } catch { continue; }
+      for (const e of entries) {
+        const p = path.join(dir, e);
+        try {
+          const st = await fs.stat(p);
+          if (now - st.mtimeMs > JOB_TTL_MS) await fs.unlink(p);
+        } catch {}
       }
     }
   }, 5 * 60 * 1000).unref();

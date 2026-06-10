@@ -43,16 +43,32 @@ All defaults are configurable in `.env`:
 
 | Control | Default | Why |
 |---|---|---|
-| Per-IP uploads / hour | 10 | Stops a single client hammering the encoder |
+| Per-IP uploads / hour | 10 | Stops a single client hammering the encoder (counted at `/api/upload/init`) |
 | Per-IP uploads / day | 30 | Caps sustained abuse |
-| Per-IP API calls / min | 240 | Bounds polling cost on `/api/jobs/:id` |
+| Per-IP API calls / min | 240 | Bounds polling cost and covers chunk requests |
 | Concurrent encodes | 2 | Bounds CPU usage; rest queue up |
-| Max upload size | 2 GB | Multer hard-fails larger uploads |
+| Max upload size | 2 GB | Declared size validated at init; chunk writes can't exceed it |
+| Upload chunk size | 16 MB | Must stay under Cloudflare's 100 MB per-request body cap |
+| Stale partial uploads | 30 min | Abandoned chunked uploads get swept |
 | Total disk usage | 20 GB | New uploads rejected past this |
-| Job TTL | 1 hour | Background reaper deletes finished files |
+| Job TTL | 1 hour | Background reaper deletes finished files (and orphans left by restarts) |
 
 `X-Forwarded-For` / `CF-Connecting-IP` are honored (cloudflared sets them), so
 rate limits work per real client IP, not per tunnel.
+
+## Uploads are chunked
+Cloudflare's proxy (which fronts the tunnel) rejects any single HTTP request
+body over 100 MB on the free plan — and source videos are routinely bigger
+than that. The browser therefore uploads in 16 MB chunks:
+
+1. `POST /api/upload/init` — declares filename/size/target/codec, returns an
+   `uploadId` and the server's chunk size. Counts against upload rate limits.
+2. `POST /api/upload/chunk/:id/:index` — raw chunk bodies, written at
+   `index * chunkBytes` so a retried chunk is idempotent.
+3. `POST /api/upload/complete` — verifies all chunks landed, then creates the
+   encode job.
+
+Abandoned sessions (`.part` files) are swept after 30 minutes of inactivity.
 
 ## How target-size compression works
 1. `ffprobe` extracts duration, resolution, fps, and presence of audio.
@@ -84,7 +100,7 @@ The codec is a per-job choice on the frontend.
 backend/
   server.js                  # Express bootstrap
   routes/
-    upload.js                # POST /api/upload
+    upload.js                # chunked upload: /api/upload/init | chunk | complete
     jobs.js                  # GET / DELETE /api/jobs/:id
     download.js              # GET /api/download/:id
   services/

@@ -77,6 +77,9 @@
   }
 
   // ---- Upload + tracking ---------------------------------------------------
+  // Files are uploaded in chunks: the Cloudflare tunnel in front of this app
+  // rejects any single request body over 100 MB, and source videos are
+  // routinely bigger than that.
   function uploadAndTrack(file, targetMB, codec) {
     const codecLabel = codec === 'h265' ? 'H.265' : 'H.264';
     const card = createJobCard({
@@ -86,36 +89,86 @@
     });
     jobsContainer.prepend(card.root);
 
-    const form = new FormData();
-    form.append('file', file);
-    form.append('targetMB', String(targetMB));
-    form.append('codec', codec);
+    let cancelled = false;
+    let currentXhr = null;
+    let uploadId = null;
 
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/api/upload');
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) {
-        const pct = e.loaded / e.total;
-        card.setProgress(pct * 0.35);
-        card.setStatus(`Uploading… ${Math.floor(pct * 100)}%`);
-      }
+    card.onCancel = () => {
+      cancelled = true;
+      if (currentXhr) { try { currentXhr.abort(); } catch {} }
+      if (uploadId) fetch(`/api/upload/${encodeURIComponent(uploadId)}`, { method: 'DELETE' }).catch(() => {});
+      card.remove();
     };
-    xhr.onerror = () => card.fail('Upload failed (network).');
-    xhr.onload = () => {
-      let body = null;
-      try { body = JSON.parse(xhr.responseText); } catch {}
-      if (xhr.status >= 200 && xhr.status < 300 && body && body.jobId) {
+
+    function sendChunk(index, chunkBytes) {
+      const start = index * chunkBytes;
+      const blob = file.slice(start, Math.min(file.size, start + chunkBytes));
+      const attempt = () => new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        currentXhr = xhr;
+        xhr.open('POST', `/api/upload/chunk/${encodeURIComponent(uploadId)}/${index}`);
+        xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+        xhr.upload.onprogress = (e) => {
+          if (!e.lengthComputable) return;
+          const done = (start + e.loaded) / file.size;
+          card.setProgress(done * 0.35);
+          card.setStatus(`Uploading… ${Math.floor(done * 100)}%`);
+        };
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) return resolve();
+          let body = null;
+          try { body = JSON.parse(xhr.responseText); } catch {}
+          reject(new Error((body && body.error) || `Upload failed (HTTP ${xhr.status}).`));
+        };
+        xhr.onerror = () => reject(new Error('Upload failed (network).'));
+        xhr.onabort = () => reject(Object.assign(new Error('Cancelled.'), { aborted: true }));
+        xhr.send(blob);
+      });
+      // One retry per chunk — long uploads hit transient blips.
+      return attempt().catch((err) => {
+        if (err.aborted || cancelled) throw err;
+        return attempt();
+      });
+    }
+
+    (async () => {
+      try {
+        const initRes = await fetch('/api/upload/init', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ filename: file.name, size: file.size, targetMB, codec }),
+        });
+        const init = await initRes.json().catch(() => null);
+        if (!initRes.ok || !init || !init.uploadId) {
+          throw new Error((init && init.error) || `Server error (${initRes.status})`);
+        }
+        uploadId = init.uploadId;
+        if (cancelled) {
+          fetch(`/api/upload/${encodeURIComponent(uploadId)}`, { method: 'DELETE' }).catch(() => {});
+          return;
+        }
+        for (let i = 0; i < init.totalChunks; i++) {
+          if (cancelled) return;
+          await sendChunk(i, init.chunkBytes);
+        }
+        if (cancelled) return;
+        const compRes = await fetch('/api/upload/complete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uploadId }),
+        });
+        const body = await compRes.json().catch(() => null);
+        if (!compRes.ok || !body || !body.jobId) {
+          throw new Error((body && body.error) || `Server error (${compRes.status})`);
+        }
+        uploadId = null; // finalized server-side; nothing left to cancel
         card.setStatus('Queued…');
         card.setProgress(0.36);
         pollJob(body.jobId, card, { inputSize: file.size, targetMB });
-      } else {
-        const msg = (body && body.error) || `Server error (${xhr.status})`;
-        card.fail(msg);
+      } catch (err) {
+        if (!cancelled) card.fail(err.message || 'Upload failed.');
       }
-    };
-    xhr.send(form);
-
-    card.onCancel = () => { try { xhr.abort(); } catch {} };
+    })();
   }
 
   function pollJob(id, card, ctx) {
