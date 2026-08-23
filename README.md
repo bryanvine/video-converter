@@ -112,3 +112,14 @@ backend/
 docker-compose.yml           # app + cloudflared
 .env.example
 ```
+
+## Disaster recovery (warm standby)
+
+This app is covered by the apps-wide warm standby on the reach-dr node:
+every 30 minutes its files, database dumps, and stateful docker volumes
+(where applicable) are synced to /data/apps/ there by apps-dr-sync.timer
+on the apps server. Sync config and app list: /apps/_ops/dr/apps_dr.conf.
+Restore procedure: /data/apps/_dr/README.md on the DR node. Public
+reachability is watched from Cloudflare's edge by the apps-health-watch
+Worker, which pages ntfy after 10 minutes of consecutive failures
+(details: /apps/_ops/dr/README.md).
